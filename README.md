@@ -5,10 +5,9 @@ GitHub Action to authenticate to CBWS from a workflow, without storing a service
 It uses workload identity federation: the job's GitHub OIDC token is exchanged for a CBWS token,
 which is then used to impersonate a service account.
 
-The action writes a credentials file and sets `CBWS_CREDENTIALS`, so anything built on the CBWS SDK
-picks it up automatically, such as the `cbws` CLI and the
-[Packer plugin](https://github.com/Marlinc/packer-plugin-cbws). Tokens are refreshed as needed, so
-long jobs keep working.
+The action writes a credentials file and sets `CBWS_CREDENTIALS`, so the `cbws` CLI and other tools
+built on the CBWS SDK pick it up automatically. Tokens are refreshed as needed, so long jobs keep
+working. For tools that don't use the SDK, the action can also output a plain access token.
 
 ## Usage
 
@@ -65,6 +64,18 @@ The token is masked in the logs. It is not refreshed, so prefer the credentials 
 `create-access-token` and `install-cli` use the `cbws` CLI container image and need Docker, so they
 only work on Linux x64 runners.
 
+## Treat the credentials file as a secret
+
+The credentials file contains the job's GitHub OIDC request token. While that token is valid, anyone
+who has the file can request new GitHub identity tokens for the workflow, and exchange them for CBWS
+access.
+
+- The action writes the file to `RUNNER_TEMP` with mode `0600`. The runner empties `RUNNER_TEMP` at
+  the start and at the end of each job, also on self-hosted runners.
+- Don't upload the file or `RUNNER_TEMP` as an artifact, and don't add it to a cache.
+- Don't copy the file to a location outside `RUNNER_TEMP`, such as the workspace or a Docker image.
+- On self-hosted runners, don't share the runner user with untrusted workloads.
+
 ## Outputs
 
 | Output | Description |
@@ -88,8 +99,10 @@ You need a workload identity pool with an OIDC provider for GitHub:
 
 Then grant the workflow's identity the right to impersonate the service account. The identity is
 the token's `sub` claim, which differs per trigger (push to a branch, pull request, environment,
-...), so each trigger needs its own grant. If impersonation is denied, the error shows the exact
-identity that was checked. See [docs/setup.md](docs/setup.md) for a worked example.
+...), so each trigger needs its own grant. Newer repositories include the owner and repository IDs
+in the `sub`, and older repositories don't, so always match the actual claim. If impersonation is
+denied, the error shows the exact identity that was checked. See [docs/setup.md](docs/setup.md) for
+a worked example and a step that prints the `sub`.
 
 ## Versioning
 

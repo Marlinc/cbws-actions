@@ -56,40 +56,42 @@ jobs:
           aud="$(curl -sf -H "Authorization: $auth" "$url" | jq -r '.value | split(".")[1] | @base64d | fromjson | .aud')"
           test "$aud" = "projects/test/workloadIdentityPools/github/providers/test"
 
-  invalid-input:
+  errors:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      PROVIDER: projects/test/workloadIdentityPools/github/providers/test
+      SERVICE_ACCOUNT: ci@test.iam-sa.cbws.xyz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - id: auth
-        uses: ./auth
-        continue-on-error: true
-        with:
-          workload-identity-provider: not-a-provider
-          service-account: ci@test.iam-sa.cbws.xyz
+      # The script's ::error:: lines would show up as annotations on the run,
+      # so workflow commands are paused while the failing cases run.
+      - name: Rejects bad input
+        run: |
+          expect_error() {
+            local want="$1"; shift
+            local resume out
+            resume="$(uuidgen)"
+            echo "::stop-commands::${resume}"
+            if out="$("$@" 2>&1)"; then
+              echo "::${resume}::"
+              echo "expected failure, got success: $out"
+              exit 1
+            fi
+            echo "$out"
+            echo "::${resume}::"
+            grep -qF "$want" <<<"$out" || { echo "missing error: $want"; exit 1; }
+          }
 
-      - name: Expect failure
-        run: test "${{ steps.auth.outcome }}" = failure
-
-  no-id-token:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - id: auth
-        uses: ./auth
-        continue-on-error: true
-        with:
-          workload-identity-provider: projects/test/workloadIdentityPools/github/providers/test
-          service-account: ci@test.iam-sa.cbws.xyz
-
-      - name: Expect failure
-        run: test "${{ steps.auth.outcome }}" = failure
+          expect_error "workload-identity-provider must look like" \
+            env PROVIDER=not-a-provider auth/credentials.sh
+          expect_error "service-account must be" \
+            env SERVICE_ACCOUNT=not-an-email auth/credentials.sh
+          expect_error "add 'permissions: id-token: write'" \
+            env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN auth/credentials.sh
 
   cli:
     runs-on: ubuntu-latest

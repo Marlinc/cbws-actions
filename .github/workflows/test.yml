@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: shellcheck
-        run: shellcheck auth/*.sh
+        run: shellcheck scripts/*.sh
 
   credentials-file:
     runs-on: ubuntu-latest
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: auth
-        uses: ./auth
+        uses: ./
         with:
           workload-identity-provider: projects/test/workloadIdentityPools/github/providers/test
           service-account: ci@test.iam-sa.cbws.xyz
@@ -87,11 +87,11 @@ jobs:
           }
 
           expect_error "workload-identity-provider must look like" \
-            env PROVIDER=not-a-provider auth/credentials.sh
+            env PROVIDER=not-a-provider scripts/credentials.sh
           expect_error "service-account must be" \
-            env SERVICE_ACCOUNT=not-an-email auth/credentials.sh
+            env SERVICE_ACCOUNT=not-an-email scripts/credentials.sh
           expect_error "add 'permissions: id-token: write'" \
-            env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN auth/credentials.sh
+            env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN scripts/credentials.sh
 
   cli:
     runs-on: ubuntu-latest
@@ -101,7 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./auth
+      - uses: ./
         with:
           workload-identity-provider: projects/test/workloadIdentityPools/github/providers/test
           service-account: ci@test.iam-sa.cbws.xyz

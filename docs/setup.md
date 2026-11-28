@@ -25,10 +25,17 @@ Two things about the federated identity that aren't obvious:
 - **The project is its UUID, not its name.** For `playground` that is
   `b225dfe6-1eb9-11ea-939b-9c81b2f6bed2`. A binding with `projects/playground/...` is accepted but
   never matches. Look the UUID up with `cbws projects get <project> -f json`.
-- **GitHub's `sub` contains the owner and repository IDs**, as `<owner>@<owner-id>/<repo>@<repo-id>`.
-  Get them with `curl -s https://api.github.com/repos/<owner>/<repo> | jq '.owner.id, .id'`.
+- **The `sub` format depends on the repository.** Repositories created or renamed after
+  15 July 2026, and repositories that opted in, use the immutable format with the owner and
+  repository IDs: `<owner>@<owner-id>/<repo>@<repo-id>`. Older repositories still use the previous
+  format without IDs: `<owner>/<repo>`. See GitHub's
+  [immutable subject claims](https://docs.github.com/en/actions/reference/security/oidc). Get the
+  IDs with `curl -s https://api.github.com/repos/<owner>/<repo> | jq '.owner.id, .id'`.
+- **Always match the actual `sub` claim.** Don't build it from the table below alone. See
+  [Finding the actual subject](#finding-the-actual-subject).
 
-The `sub` depends on how the workflow was triggered:
+The `sub` also depends on how the workflow was triggered. The table uses the immutable format. For
+the previous format, replace `<owner>@<owner-id>/<repo>@<repo-id>` with `<owner>/<repo>`.
 
 | Trigger | `sub` |
 |---|---|
@@ -37,11 +44,28 @@ The `sub` depends on how the workflow was triggered:
 | job with an environment | `repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:<name>` |
 | tag | `repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/tags/<tag>` |
 
-For this repository the prefix is `repo:Marlinc@1240253/cbws-actions@1475428862`.
+For this repository the prefix is `repo:Marlinc@1240253/cbws-auth-action@1475428862`. The repository
+was renamed from `cbws-actions`. The IDs stayed the same, but the name in the `sub` changed, so
+grants for the old name no longer match.
 
 IAM bindings are per subject. There is no "whole repository" member, so every trigger a workflow
-needs has to be granted separately. When a binding doesn't match, the `PermissionDenied` error shows
-the exact identity IAM checked, which is the quickest way to see what to grant.
+needs has to be granted separately.
+
+### Finding the actual subject
+
+When a binding doesn't match, the `PermissionDenied` error shows the exact identity IAM checked,
+which is the quickest way to see what to grant. To print the `sub` before granting anything, add
+this step to a job with `id-token: write`:
+
+```yaml
+      - name: Show OIDC subject
+        run: |
+          curl -sf -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=debug" |
+            jq -r '.value | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'
+```
+
+The `sub` claim isn't secret. Don't print the token itself.
 
 ## Pool and provider
 
@@ -95,7 +119,7 @@ doesn't need access to anything.
 PROJECT=playground
 PROJECT_UUID=b225dfe6-1eb9-11ea-939b-9c81b2f6bed2
 SA=cbws-actions-e2e
-REPO="Marlinc@1240253/cbws-actions@1475428862"
+REPO="Marlinc@1240253/cbws-auth-action@1475428862"
 SUBJECT_PREFIX="projects/${PROJECT_UUID}/workloadIdentityPools/ci/subject"
 
 cbws -p "$PROJECT" iam service-accounts create "$SA"
@@ -129,7 +153,7 @@ Removing a subject:
 
 ```bash
 cbws -p playground iam service-accounts remove-member cbws-actions-e2e federated \
-  "projects/b225dfe6-1eb9-11ea-939b-9c81b2f6bed2/workloadIdentityPools/ci/subject/repo:Marlinc@1240253/cbws-actions@1475428862:pull_request"
+  "projects/b225dfe6-1eb9-11ea-939b-9c81b2f6bed2/workloadIdentityPools/ci/subject/repo:Marlinc@1240253/cbws-auth-action@1475428862:pull_request"
 ```
 
 ## GitHub repository variables

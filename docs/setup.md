@@ -15,23 +15,33 @@ The examples use bash. In zsh, `$var:r...` is a history modifier (`:r` strips an
 GitHub job (OIDC token)
   -> STS: projects/playground/workloadIdentityPools/ci/providers/github
        checks issuer, audience, JWKS and the attribute condition
-  -> federated identity: sts.cbws.cloud/projects/playground/workloadIdentityPools/ci/subject/<sub>
+  -> federated identity: sts.cbws.cloud/projects/<project-uuid>/workloadIdentityPools/ci/subject/<sub>
   -> IAM: impersonate a service account that granted this subject
        services/iam.cbws.xyz/roles/service-account-token-generate
 ```
 
-The `subject` of the federated identity is the `sub` claim of the GitHub token, which depends on how
-the workflow was triggered:
+Two things about the federated identity that aren't obvious:
+
+- **The project is its UUID, not its name.** For `playground` that is
+  `b225dfe6-1eb9-11ea-939b-9c81b2f6bed2`. A binding with `projects/playground/...` is accepted but
+  never matches. Look the UUID up with `cbws projects get <project> -f json`.
+- **GitHub's `sub` contains the owner and repository IDs**, as `<owner>@<owner-id>/<repo>@<repo-id>`.
+  Get them with `curl -s https://api.github.com/repos/<owner>/<repo> | jq '.owner.id, .id'`.
+
+The `sub` depends on how the workflow was triggered:
 
 | Trigger | `sub` |
 |---|---|
-| push to / manual run on `main` | `repo:<owner>/<repo>:ref:refs/heads/main` |
-| pull request | `repo:<owner>/<repo>:pull_request` |
-| job with an environment | `repo:<owner>/<repo>:environment:<name>` |
-| tag | `repo:<owner>/<repo>:ref:refs/tags/<tag>` |
+| push to / manual run on `main` | `repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/heads/main` |
+| pull request | `repo:<owner>@<owner-id>/<repo>@<repo-id>:pull_request` |
+| job with an environment | `repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:<name>` |
+| tag | `repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/tags/<tag>` |
+
+For this repository the prefix is `repo:Marlinc@1240253/cbws-actions@1475428862`.
 
 IAM bindings are per subject. There is no "whole repository" member, so every trigger a workflow
-needs has to be granted separately.
+needs has to be granted separately. When a binding doesn't match, the `PermissionDenied` error shows
+the exact identity IAM checked, which is the quickest way to see what to grant.
 
 ## Pool and provider
 
@@ -83,9 +93,10 @@ doesn't need access to anything.
 
 ```bash
 PROJECT=playground
+PROJECT_UUID=b225dfe6-1eb9-11ea-939b-9c81b2f6bed2
 SA=cbws-actions-e2e
-REPO=Marlinc/cbws-actions
-SUBJECT_PREFIX="projects/${PROJECT}/workloadIdentityPools/ci/subject"
+REPO="Marlinc@1240253/cbws-actions@1475428862"
+SUBJECT_PREFIX="projects/${PROJECT_UUID}/workloadIdentityPools/ci/subject"
 
 cbws -p "$PROJECT" iam service-accounts create "$SA"
 
@@ -118,7 +129,7 @@ Removing a subject:
 
 ```bash
 cbws -p playground iam service-accounts remove-member cbws-actions-e2e federated \
-  "projects/playground/workloadIdentityPools/ci/subject/repo:Marlinc/cbws-actions:pull_request"
+  "projects/b225dfe6-1eb9-11ea-939b-9c81b2f6bed2/workloadIdentityPools/ci/subject/repo:Marlinc@1240253/cbws-actions@1475428862:pull_request"
 ```
 
 ## GitHub repository variables

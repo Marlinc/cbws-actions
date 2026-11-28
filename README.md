@@ -1,20 +1,16 @@
-# CBWS GitHub Actions
+# CBWS auth
 
-GitHub Actions for working with CBWS from a workflow.
+GitHub Action to authenticate to CBWS from a workflow, without storing a service account key.
 
-| Action | Description |
-|---|---|
-| [`auth`](#auth) | Authenticate to CBWS with GitHub OIDC, without storing a service account key. |
-
-## auth
-
-Uses workload identity federation: the job's GitHub OIDC token is exchanged for a CBWS token, which
-is then used to impersonate a service account. No long-lived keys are stored in GitHub.
+It uses workload identity federation: the job's GitHub OIDC token is exchanged for a CBWS token,
+which is then used to impersonate a service account.
 
 The action writes a credentials file and sets `CBWS_CREDENTIALS`, so anything built on the CBWS SDK
 picks it up automatically, such as the `cbws` CLI and the
 [Packer plugin](https://github.com/Marlinc/packer-plugin-cbws). Tokens are refreshed as needed, so
 long jobs keep working.
+
+## Usage
 
 ```yaml
 jobs:
@@ -26,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: Marlinc/cbws-actions/auth@v0
+      - uses: Marlinc/cbws-auth-action@v0
         with:
           workload-identity-provider: projects/my-project/workloadIdentityPools/github/providers/my-repo
           service-account: ci@my-project.iam-sa.cbws.xyz
@@ -41,7 +37,7 @@ jobs:
 For tools that want a plain bearer token, set `create-access-token: true`:
 
 ```yaml
-      - uses: Marlinc/cbws-actions/auth@v0
+      - uses: Marlinc/cbws-auth-action@v0
         id: auth
         with:
           workload-identity-provider: ${{ vars.CBWS_PROVIDER }}
@@ -53,7 +49,7 @@ For tools that want a plain bearer token, set `create-access-token: true`:
 
 The token is masked in the logs. It is not refreshed, so prefer the credentials file where you can.
 
-### Inputs
+## Inputs
 
 | Input | Required | Description |
 |---|---|---|
@@ -66,17 +62,17 @@ The token is masked in the logs. It is not refreshed, so prefer the credentials 
 | `cli-image` | | CLI container image used for the two options above. |
 | `token-url`, `iam-endpoint` | | Override the API endpoints. |
 
-`create-access-token` and `install-cli` use the `cbws` CLI container image and need Docker, so
-they only work on Linux runners.
+`create-access-token` and `install-cli` use the `cbws` CLI container image and need Docker, so they
+only work on Linux x64 runners.
 
-### Outputs
+## Outputs
 
 | Output | Description |
 |---|---|
 | `credentials-file` | Path of the credentials file (also in `CBWS_CREDENTIALS`). |
 | `access-token` | Access token, if `create-access-token` is `true`. |
 
-### Setting up CBWS
+## Setting up CBWS
 
 You need a workload identity pool with an OIDC provider for GitHub:
 
@@ -90,7 +86,18 @@ You need a workload identity pool with an OIDC provider for GitHub:
 - **JWKS:** GitHub's signing keys from
   `https://token.actions.githubusercontent.com/.well-known/jwks`, if the provider needs them supplied.
 
-Then allow the pool's identities to impersonate the service account.
+Then grant the workflow's identity the right to impersonate the service account. The identity is
+the token's `sub` claim, which differs per trigger (push to a branch, pull request, environment,
+...), so each trigger needs its own grant. If impersonation is denied, the error shows the exact
+identity that was checked. See [docs/setup.md](docs/setup.md) for a worked example.
+
+## Versioning
+
+`v0` follows the latest `v0.x.y` release. For full control, pin to a commit SHA:
+
+```yaml
+      - uses: Marlinc/cbws-auth-action@<sha> # v0.1.0
+```
 
 ## License
 

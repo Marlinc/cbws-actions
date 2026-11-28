@@ -61,17 +61,17 @@ runs:
         AUDIENCE: ${{ inputs.audience }}
         TOKEN_URL: ${{ inputs.token-url }}
         IAM_ENDPOINT: ${{ inputs.iam-endpoint }}
-      run: "${GITHUB_ACTION_PATH}/credentials.sh"
+      run: "${GITHUB_ACTION_PATH}/scripts/credentials.sh"
 
     - id: token
       if: inputs.create-access-token == 'true'
       shell: bash
       env:
         CLI_IMAGE: ${{ inputs.cli-image }}
-      run: "${GITHUB_ACTION_PATH}/access-token.sh"
+      run: "${GITHUB_ACTION_PATH}/scripts/access-token.sh"
 
     - if: inputs.install-cli == 'true'
       shell: bash
       env:
         CLI_IMAGE: ${{ inputs.cli-image }}
-      run: "${GITHUB_ACTION_PATH}/install-cli.sh"
+      run: "${GITHUB_ACTION_PATH}/scripts/install-cli.sh"

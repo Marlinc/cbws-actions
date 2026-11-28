@@ -1,0 +1,109 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: shellcheck
+        run: shellcheck auth/*.sh
+
+  credentials-file:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: auth
+        uses: ./auth
+        with:
+          workload-identity-provider: projects/test/workloadIdentityPools/github/providers/test
+          service-account: ci@test.iam-sa.cbws.xyz
+          project: test
+
+      - name: Check credentials file
+        env:
+          FILE: ${{ steps.auth.outputs.credentials-file }}
+        run: |
+          set -euo pipefail
+          test "$CBWS_CREDENTIALS" = "$FILE"
+          test "$CBWS_PROJECT" = test
+          test "$(stat -c %a "$FILE")" = 600
+          jq -e '
+            .type == "external_account"
+            and .audience == "projects/test/workloadIdentityPools/github/providers/test"
+            and .service_account_impersonation == "projects/test/serviceAccounts/ci@test.iam-sa.cbws.xyz"
+            and (.credential_source.url | contains("audience=projects%2Ftest%2FworkloadIdentityPools%2Fgithub%2Fproviders%2Ftest"))
+            and .credential_source.format.subject_token_field_name == "value"
+          ' "$FILE" >/dev/null
+
+      - name: Subject token can be fetched
+        run: |
+          set -euo pipefail
+          url="$(jq -r .credential_source.url "$CBWS_CREDENTIALS")"
+          auth="$(jq -r .credential_source.headers.Authorization "$CBWS_CREDENTIALS")"
+          aud="$(curl -sf -H "Authorization: $auth" "$url" | jq -r '.value | split(".")[1] | @base64d | fromjson | .aud')"
+          test "$aud" = "projects/test/workloadIdentityPools/github/providers/test"
+
+  invalid-input:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: auth
+        uses: ./auth
+        continue-on-error: true
+        with:
+          workload-identity-provider: not-a-provider
+          service-account: ci@test.iam-sa.cbws.xyz
+
+      - name: Expect failure
+        run: test "${{ steps.auth.outcome }}" = failure
+
+  no-id-token:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: auth
+        uses: ./auth
+        continue-on-error: true
+        with:
+          workload-identity-provider: projects/test/workloadIdentityPools/github/providers/test
+          service-account: ci@test.iam-sa.cbws.xyz
+
+      - name: Expect failure
+        run: test "${{ steps.auth.outcome }}" = failure
+
+  cli:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./auth
+        with:
+          workload-identity-provider: projects/test/workloadIdentityPools/github/providers/test
+          service-account: ci@test.iam-sa.cbws.xyz
+          install-cli: "true"
+
+      - name: CLI is on the PATH
+        run: cbws --version

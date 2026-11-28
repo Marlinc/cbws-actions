@@ -1,0 +1,77 @@
+name: CBWS auth
+description: Authenticate to CBWS with GitHub OIDC through workload identity federation.
+
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  workload-identity-provider:
+    description: >-
+      Full name of the workload identity provider, e.g.
+      projects/my-project/workloadIdentityPools/github/providers/my-repo.
+    required: true
+  service-account:
+    description: >-
+      Service account to impersonate, as an email (name@project.iam-sa.cbws.xyz)
+      or as projects/<project>/serviceAccounts/<email>.
+    required: true
+  project:
+    description: Project to export as CBWS_PROJECT for later steps.
+    required: false
+  audience:
+    description: Audience of the GitHub OIDC token. Defaults to the provider name.
+    required: false
+  token-url:
+    description: STS token endpoint. Defaults to the SDK default.
+    required: false
+  iam-endpoint:
+    description: IAM gRPC endpoint. Defaults to the SDK default.
+    required: false
+  create-access-token:
+    description: Also output an access token for the service account (needs Docker).
+    required: false
+    default: "false"
+  install-cli:
+    description: Install the cbws CLI on the PATH (needs Docker).
+    required: false
+    default: "false"
+  cli-image:
+    description: Container image of the cbws CLI.
+    required: false
+    default: nl-ein.registry.cbws.cloud/cbws-cli/releases/cbws:0.91.0@sha256:93ef4c254b8e530a6986474f85985cb523aceefa6b0aff53ba938fda3b9ac7a3
+
+outputs:
+  credentials-file:
+    description: Path of the generated credentials file. Also exported as CBWS_CREDENTIALS.
+    value: ${{ steps.credentials.outputs.file }}
+  access-token:
+    description: Access token for the service account, if create-access-token is true.
+    value: ${{ steps.token.outputs.access-token }}
+
+runs:
+  using: composite
+  steps:
+    - id: credentials
+      shell: bash
+      env:
+        PROVIDER: ${{ inputs.workload-identity-provider }}
+        SERVICE_ACCOUNT: ${{ inputs.service-account }}
+        PROJECT: ${{ inputs.project }}
+        AUDIENCE: ${{ inputs.audience }}
+        TOKEN_URL: ${{ inputs.token-url }}
+        IAM_ENDPOINT: ${{ inputs.iam-endpoint }}
+      run: "${GITHUB_ACTION_PATH}/credentials.sh"
+
+    - id: token
+      if: inputs.create-access-token == 'true'
+      shell: bash
+      env:
+        CLI_IMAGE: ${{ inputs.cli-image }}
+      run: "${GITHUB_ACTION_PATH}/access-token.sh"
+
+    - if: inputs.install-cli == 'true'
+      shell: bash
+      env:
+        CLI_IMAGE: ${{ inputs.cli-image }}
+      run: "${GITHUB_ACTION_PATH}/install-cli.sh"

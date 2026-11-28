@@ -48,6 +48,61 @@ For tools that want a plain bearer token, set `create-access-token: true`:
 
 The token is masked in the logs. It is not refreshed, so prefer the credentials file where you can.
 
+### Pushing to the CBWS registry
+
+The registry accepts an access token as the password, with the username `oauth2accesstoken`. This
+example builds an image and pushes it with the Docker actions:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Marlinc/cbws-auth-action@v0
+        id: auth
+        with:
+          workload-identity-provider: ${{ vars.CBWS_PROVIDER }}
+          service-account: ${{ vars.CBWS_SERVICE_ACCOUNT }}
+          create-access-token: true
+
+      - uses: docker/login-action@v4
+        with:
+          registry: nl-ein.registry.cbws.cloud
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access-token }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          push: true
+          tags: nl-ein.registry.cbws.cloud/my-project/my-repository/app:${{ github.sha }}
+```
+
+The service account needs permission to push to the repository.
+
+The access token expires, so a long build can fail to push. In that case, use the CLI as Docker's
+credential helper. It gets a fresh token from the credentials file on every push and pull:
+
+```yaml
+      - uses: Marlinc/cbws-auth-action@v0
+        with:
+          workload-identity-provider: ${{ vars.CBWS_PROVIDER }}
+          service-account: ${{ vars.CBWS_SERVICE_ACCOUNT }}
+          install-cli: true
+
+      - run: cbws accounts configure-docker
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          push: true
+          tags: nl-ein.registry.cbws.cloud/my-project/my-repository/app:${{ github.sha }}
+```
+
+`install-cli` also puts the `docker-credential-cbws` helper on the `PATH`. `configure-docker` writes
+to `~/.docker/config.json`, which stays on a persistent self-hosted runner.
+
 ## Inputs
 
 | Input | Required | Description |
@@ -57,7 +112,7 @@ The token is masked in the logs. It is not refreshed, so prefer the credentials 
 | `project` | | Exported as `CBWS_PROJECT`. |
 | `audience` | | Audience of the GitHub OIDC token. Defaults to the provider name. |
 | `create-access-token` | | Output an access token. Default `false`. |
-| `install-cli` | | Put the `cbws` CLI on the `PATH`. Default `false`. |
+| `install-cli` | | Put the `cbws` CLI and its Docker credential helper on the `PATH`. Default `false`. |
 | `cli-image` | | CLI container image used for the two options above. |
 | `token-url`, `iam-endpoint` | | Override the API endpoints. |
 

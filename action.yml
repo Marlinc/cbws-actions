@@ -33,7 +33,7 @@ inputs:
     required: false
     default: "false"
   install-cli:
-    description: Install the cbws CLI on the PATH (needs Docker).
+    description: Install the cbws CLI and its Docker credential helper on the PATH (needs Docker).
     required: false
     default: "false"
   cli-image:

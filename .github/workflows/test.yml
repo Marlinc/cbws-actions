@@ -126,4 +126,6 @@ jobs:
           install-cli: "true"
 
       - name: CLI is on the PATH
-        run: cbws --version
+        run: |
+          cbws --version
+          test "$(readlink "$(command -v docker-credential-cbws)")" = cbws

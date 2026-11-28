@@ -1,0 +1,43 @@
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auth:
+    # Pull requests from forks don't get an OIDC token.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: auth
+        uses: ./auth
+        with:
+          workload-identity-provider: ${{ vars.CBWS_PROVIDER }}
+          service-account: ${{ vars.CBWS_SERVICE_ACCOUNT }}
+          install-cli: "true"
+          create-access-token: "true"
+
+      - name: who-am-i
+        env:
+          SERVICE_ACCOUNT: ${{ vars.CBWS_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          out="$(cbws who-am-i)"
+          echo "$out"
+          grep -qF "${SERVICE_ACCOUNT##*/}" <<<"$out"
+
+      - name: Access token is set
+        env:
+          TOKEN: ${{ steps.auth.outputs.access-token }}
+        run: test -n "$TOKEN"

@@ -39,7 +39,7 @@ inputs:
   cli-image:
     description: Container image of the cbws CLI.
     required: false
-    default: nl-ein.registry.cbws.cloud/cbws-cli/releases/cbws:0.91.0@sha256:93ef4c254b8e530a6986474f85985cb523aceefa6b0aff53ba938fda3b9ac7a3
+    default: nl-ein.registry.cbws.cloud/cbws-cli/releases/cbws:0.91.1@sha256:44c0b5bec711f43edd91d112c822ce2fe0d1e23855f14ba87f21f0fef25c246a
 
 outputs:
   credentials-file:
